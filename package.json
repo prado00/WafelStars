@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Telegram Gifts marketplace starter with bot and Mini App",
+  "engines": {"node": ">=18"},
   "scripts": {"start":"node server.js","dev":"node --watch server.js"},
   "dependencies": {"dotenv":"^16.4.7","express":"^4.21.2","telegraf":"^4.16.3"}
 }

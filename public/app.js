@@ -5,7 +5,12 @@ let catalog=[],listings=[],favorites=[],tab='market',filter='all';
 const $=id=>document.getElementById(id);
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2300)}
 async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{...headers,...opts.headers}});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d}
-async function init(){try{const [c,m,me]=await Promise.all([api('/api/catalog'),api('/api/market'),api('/api/me')]);catalog=c.items;listings=m;favorites=me.favorites||[];render()}catch(e){toast(e.message)}}
+async function init(){
+ // Public data first: the catalog must show even if Telegram sign-in is unavailable (e.g. opened in a normal browser)
+ try{const [c,m]=await Promise.all([api('/api/catalog'),api('/api/market')]);catalog=c.items;listings=m}catch(e){toast(e.message);return}
+ try{const me=await api('/api/me');favorites=me.favorites||[]}catch(e){toast(tg?.initData?e.message:'Open this app inside Telegram to sign in')}
+ render();
+}
 function render(){const title=tab==='market'?'Popular gifts':tab==='listed'?'My listings':tab==='favorites'?'Favorites':'Your profile';$('sectionTitle').textContent=title;$('grid').innerHTML='';
 $('sort').style.display=tab==='profile'?'none':'';
 if(tab==='profile'){const u=tg?.initDataUnsafe?.user||{first_name:'Demo collector',username:'demo_collector'};$('grid').innerHTML=`<div class="empty"><div style="font-size:44px;margin-bottom:12px">◉</div><h3>${esc(u.first_name||'Collector')}</h3><p>@${esc(u.username||'telegram_user')}</p><div class="profileStats"><div class="stat"><b>${favorites.length}</b><small>FAVORITES</small></div><div class="stat"><b>${listings.filter(x=>x.sellerId===demoUser&&x.status==='active').length}</b><small>ACTIVE LISTINGS</small></div></div><p style="margin-top:20px">Telegram gifts marketplace starter.<br>Demo data only — no real transactions.</p></div>`;return}

@@ -7,9 +7,26 @@ const { Telegraf, Markup } = require('telegraf');
 
 const app = express();
 app.use(express.json({limit:'1mb'}));
-app.use(express.static(path.join(__dirname,'public')));
+const PUBLIC_DIR = path.join(__dirname,'public');
+const INDEX_FILE = path.join(PUBLIC_DIR,'index.html');
+app.use(express.static(PUBLIC_DIR));
+// Health check for Render / uptime monitors
+app.get('/healthz',(req,res)=>res.type('text').send('ok'));
+// Main page (explicit route, so "/" never falls through to "Cannot GET /")
+app.get('/',(req,res)=>{
+ if(!fs.existsSync(INDEX_FILE)) return res.status(500).type('text').send('index.html not found. Expected at: public/index.html');
+ res.sendFile(INDEX_FILE);
+});
 const PORT = process.env.PORT || 3000;
-const DB_PATH = path.join(__dirname,'data','db.json');
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname,'data');
+const DB_PATH = path.join(DATA_DIR,'db.json');
+const EMPTY_DB = {users:{},listings:[],favorites:{},orders:[]};
+// Make sure data/db.json exists so the first write never fails
+try{
+ fs.mkdirSync(DATA_DIR,{recursive:true});
+ if(!fs.existsSync(DB_PATH)) fs.writeFileSync(DB_PATH,JSON.stringify(EMPTY_DB,null,2));
+}catch(e){console.error('Cannot prepare database file:',e.message);}
+console.log('Startup check -> public/index.html:',fs.existsSync(INDEX_FILE)?'found':'MISSING','| db:',DB_PATH,'| NODE_ENV:',process.env.NODE_ENV||'(not set)','| BOT_TOKEN:',process.env.BOT_TOKEN?'set':'NOT SET');
 const BOT_TOKEN = process.env.BOT_TOKEN || '';
 const WEBAPP_URL = process.env.WEBAPP_URL || `http://localhost:${PORT}`;
 const bot = BOT_TOKEN ? new Telegraf(BOT_TOKEN) : null;
@@ -24,15 +41,16 @@ const catalog = [
  {id:'gift-007',name:'Jelly Bunny',collection:'Jelly Bunny',model:'Cotton',number:1102,price:23.9,kind:'Collectible gift',image:'🐰'},
  {id:'gift-008',name:'Lol Pop',collection:'Lol Pop',model:'Candy',number:4490,price:9.6,kind:'Collectible gift',image:'🍭'}
 ];
-function readDB(){ try{return JSON.parse(fs.readFileSync(DB_PATH,'utf8'));}catch{return {users:{},listings:[],favorites:{},orders:[]};}}
-function writeDB(db){fs.writeFileSync(DB_PATH,JSON.stringify(db,null,2));}
+function readDB(){ try{return {...EMPTY_DB,...JSON.parse(fs.readFileSync(DB_PATH,'utf8'))};}catch{return {users:{},listings:[],favorites:{},orders:[]};}}
+function writeDB(db){fs.mkdirSync(DATA_DIR,{recursive:true});fs.writeFileSync(DB_PATH,JSON.stringify(db,null,2));}
 function verifyInitData(initData){
  if(!BOT_TOKEN || !initData) return null;
  const params=new URLSearchParams(initData); const hash=params.get('hash'); if(!hash)return null; params.delete('hash');
  const dataCheck=[...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>`${k}=${v}`).join('\n');
  const secret=crypto.createHmac('sha256','WebAppData').update(BOT_TOKEN).digest();
  const calculated=crypto.createHmac('sha256',secret).update(dataCheck).digest('hex');
- if(!crypto.timingSafeEqual(Buffer.from(calculated),Buffer.from(hash))) return null;
+ const a=Buffer.from(calculated),b=Buffer.from(hash);
+ if(a.length!==b.length||!crypto.timingSafeEqual(a,b)) return null;
  const authDate=Number(params.get('auth_date')||0);
  if(Date.now()/1000-authDate>86400) return null;
  try{return JSON.parse(params.get('user')||'{}');}catch{return null;}
@@ -59,7 +77,11 @@ if(bot){
  bot.command('market',ctx=>ctx.reply('Open the gift marketplace:',Markup.inlineKeyboard([[Markup.button.webApp('Open Mini App',WEBAPP_URL)]])));
  bot.help(ctx=>ctx.reply('/start — launch\n/market — open marketplace\n/help — help'));
  bot.catch((err)=>console.error('Bot error',err));
- bot.launch().then(()=>console.log('Telegram bot started')).catch(e=>console.error('Bot launch failed:',e.message));
+ bot.launch(()=>console.log('Telegram bot started')).catch(e=>console.error('Bot launch failed:',e.message));
  process.once('SIGINT',()=>bot.stop('SIGINT'));process.once('SIGTERM',()=>bot.stop('SIGTERM'));
+}else{
+ console.warn('BOT_TOKEN is not set: the website works, but the Telegram bot and Telegram sign-in are disabled.');
 }
-app.listen(PORT,()=>console.log(`GiftMarket running at http://localhost:${PORT}`));
+// Return JSON (not an HTML stack trace) if an API handler throws
+app.use((err,req,res,next)=>{console.error('Server error:',err);res.status(500).json({error:'Internal server error'});});
+app.listen(PORT,'0.0.0.0',()=>console.log(`GiftMarket listening on port ${PORT}`));
