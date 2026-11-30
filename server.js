@@ -3,7 +3,7 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { Telegraf, Markup } = require('telegraf');
+const { Telegraf } = require('telegraf');
 
 const app = express();
 app.use(express.json({limit:'1mb'}));
@@ -18,15 +18,11 @@ app.get('/',(req,res)=>{
  res.sendFile(INDEX_FILE);
 });
 const PORT = process.env.PORT || 3000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname,'data');
-const DB_PATH = path.join(DATA_DIR,'db.json');
-const EMPTY_DB = {users:{},listings:[],favorites:{},orders:[]};
-// Make sure data/db.json exists so the first write never fails
-try{
- fs.mkdirSync(DATA_DIR,{recursive:true});
- if(!fs.existsSync(DB_PATH)) fs.writeFileSync(DB_PATH,JSON.stringify(EMPTY_DB,null,2));
-}catch(e){console.error('Cannot prepare database file:',e.message);}
-console.log('Startup check -> public/index.html:',fs.existsSync(INDEX_FILE)?'found':'MISSING','| db:',DB_PATH,'| NODE_ENV:',process.env.NODE_ENV||'(not set)','| BOT_TOKEN:',process.env.BOT_TOKEN?'set':'NOT SET');
+// Storage lives in store.js (shared with the Telegram bot); it also creates data/db.json on first start
+const store = require('./store');
+store.init();
+const { readDB, writeDB } = store;
+console.log('Startup check -> public/index.html:',fs.existsSync(INDEX_FILE)?'found':'MISSING','| db:',store.DB_PATH,'| NODE_ENV:',process.env.NODE_ENV||'(not set)','| BOT_TOKEN:',process.env.BOT_TOKEN?'set':'NOT SET');
 const BOT_TOKEN = process.env.BOT_TOKEN || '';
 const WEBAPP_URL = process.env.WEBAPP_URL || `http://localhost:${PORT}`;
 const bot = BOT_TOKEN ? new Telegraf(BOT_TOKEN) : null;
@@ -41,8 +37,6 @@ const catalog = [
  {id:'gift-007',name:'Jelly Bunny',collection:'Jelly Bunny',model:'Cotton',number:1102,price:23.9,kind:'Collectible gift',image:'🐰'},
  {id:'gift-008',name:'Lol Pop',collection:'Lol Pop',model:'Candy',number:4490,price:9.6,kind:'Collectible gift',image:'🍭'}
 ];
-function readDB(){ try{return {...EMPTY_DB,...JSON.parse(fs.readFileSync(DB_PATH,'utf8'))};}catch{return {users:{},listings:[],favorites:{},orders:[]};}}
-function writeDB(db){fs.mkdirSync(DATA_DIR,{recursive:true});fs.writeFileSync(DB_PATH,JSON.stringify(db,null,2));}
 function verifyInitData(initData){
  if(!BOT_TOKEN || !initData) return null;
  const params=new URLSearchParams(initData); const hash=params.get('hash'); if(!hash)return null; params.delete('hash');
@@ -73,9 +67,8 @@ app.post('/api/orders',(req,res)=>{const u=userFrom(req);if(!u)return res.status
 app.post('/api/stars-info',(req,res)=>res.status(501).json({error:'Automatic Stars top-up to a personal Telegram balance is not available through the standard Bot API. Use Telegram-supported Stars purchase flows or a verified authorized provider.'}));
 
 if(bot){
- bot.start(ctx=>ctx.reply(`Welcome to Gift Market, ${ctx.from.first_name || 'collector'}.\n\nExplore Telegram collectible gifts and market listings. Demo mode: inventory and orders are not live.`,Markup.inlineKeyboard([[Markup.button.webApp('Open marketplace',WEBAPP_URL)],[Markup.button.url('Official Telegram Stars purchase','https://t.me/PremiumBot')]])));
- bot.command('market',ctx=>ctx.reply('Open the gift marketplace:',Markup.inlineKeyboard([[Markup.button.webApp('Open Mini App',WEBAPP_URL)]])));
- bot.help(ctx=>ctx.reply('/start — launch\n/market — open marketplace\n/help — help'));
+ // All bot menus and commands live in bot.js
+ require('./bot').setup(bot,{webAppUrl:WEBAPP_URL,store});
  bot.catch((err)=>console.error('Bot error',err));
  bot.launch(()=>console.log('Telegram bot started')).catch(e=>console.error('Bot launch failed:',e.message));
  process.once('SIGINT',()=>bot.stop('SIGINT'));process.once('SIGTERM',()=>bot.stop('SIGTERM'));

@@ -11,6 +11,18 @@ A Telegram bot + Mini App starter focused on Telegram Gifts / collectible gifts 
 - Telegram bot `/start`, `/market`, `/help` with Mini App launch button
 - Telegram Mini App initData verification when `BOT_TOKEN` is configured
 
+## Bot menu (bot.js)
+Buttons: buy/sell Stars, NFT rent, NFT buy/sell (demo Mini App), regular gifts, Premium, games, top-up balance, profile, support, calculator, reviews, info, giveaways, partner program, top clients.
+
+- **Balance in Stars**: users top up the bot's internal balance with Telegram Stars (XTR invoices). Gifts (`sendGift`) and Premium (`giftPremiumSubscription`) are paid from that balance and sent from the bot's own Stars balance.
+- Stars cannot be credited to a user's personal Telegram balance by a bot, so "Buy/Sell Stars" explain this instead of faking it.
+- NFT rent and real NFT trading are not implemented.
+- Admin commands (IDs in `ADMIN_IDS`): `/grant <id> <stars>`, `/refund <charge_id>`, `/reply <id> <text>`, `/giveaway_new <prize>`, `/giveaway_draw`, `/delreview <id>`, `/stats`.
+- See `.env.example` for all settings.
+
+### Before enabling real payments (`PAYMENTS_ENABLED=1`)
+Data is stored in `data/db.json`, which Render's free plan wipes on every deploy/restart. Balances would be lost. Move storage to a persistent database first.
+
 ## Important limits (not faked)
 - Demo catalog entries are sample data, not live Telegram inventory or real floor prices.
 - Listings and purchases are local demo records. No gift is actually transferred or escrowed.
